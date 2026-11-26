@@ -72,20 +72,38 @@ export const normalizeMediaPath = (path) => {
 
 export const getMediaUrl = (filePath) => normalizeMediaPath(filePath);
 
+let videoSource = 'remote';
+
+export const initializeVideoSource = async () => {
+  const response = await api.get('/video-config', { timeout: 4000 });
+  const configuredSource = response.data?.videoSource;
+  if (!['local', 'remote'].includes(configuredSource)) {
+    throw new Error('API returned an invalid video source configuration');
+  }
+  videoSource = configuredSource;
+};
+
+const getPublicHlsUrl = (value) => {
+  if (videoSource !== 'remote') return null;
+  const playlistPath = value.match(/(?:^|\/)uploads?\/videos\/([^/]+)\/[^/]+\.m3u8(?:[?#].*)?$/i);
+  if (!playlistPath) return null;
+  return `https://nmacademia.bi/videos/${playlistPath[1]}/master.m3u8`;
+};
+
 export const getFullMediaUrl = (filePathOrAsset) => {
   if (!filePathOrAsset) return '';
   
-  let value = '';
-  if (typeof filePathOrAsset === 'object') {
-    value = filePathOrAsset.publicUrl || filePathOrAsset.filePath || '';
-  } else {
-    value = filePathOrAsset;
-  }
+  const rawValue = typeof filePathOrAsset === 'object'
+    ? filePathOrAsset.publicUrl || filePathOrAsset.filePath || ''
+    : filePathOrAsset;
   
-  if (!value) return '';
+  if (!rawValue) return '';
 
   // Clean the incoming value before analyzing it (now keeps http as http)
-  value = normalizeMediaPath(value);
+  const value = normalizeMediaPath(rawValue);
+
+  const publicHlsUrl = getPublicHlsUrl(value);
+  if (publicHlsUrl) return publicHlsUrl;
 
   const origin = getBackendOrigin().replace(/\/+$/, '');
   const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);

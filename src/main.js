@@ -6,6 +6,7 @@ import './index.css';
 import 'flag-icons/css/flag-icons.min.css';
 import { useTranslationsStore } from './stores/translations';
 import { useLanguagesStore } from './stores/languages';
+import { initializeVideoSource } from './api';
 
 const app = createApp(App);
 
@@ -26,13 +27,19 @@ const MAX_BOOT_WAIT_MS = 4000;
 
 async function bootstrap() {
   const languagesStore = useLanguagesStore(pinia);
+  const videoConfigPromise = initializeVideoSource().catch((error) => {
+    console.error('Video source configuration failed:', error);
+  });
   try {
     await Promise.race([
-      (async () => {
-        await languagesStore.fetchLanguages();
-        const selected = languagesStore.selectedLanguageId;
-        if (selected) await translations.initForSelected(selected);
-      })(),
+      Promise.all([
+        videoConfigPromise,
+        (async () => {
+          await languagesStore.fetchLanguages();
+          const selected = languagesStore.selectedLanguageId;
+          if (selected) await translations.initForSelected(selected);
+        })()
+      ]),
       new Promise((resolve) => setTimeout(resolve, MAX_BOOT_WAIT_MS))
     ]);
   } catch (e) {
